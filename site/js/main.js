@@ -1,9 +1,9 @@
 import { W, FLOORS, FLOOR, STONE, POCKET, BUMPER, PIECES, PLAYERS, RELICS, STAKES, FEATS } from './data.js';
 import { rng } from './rng.js';
 import { makeBoard } from './levels.js';
-import { act, newRun, options, abilityTarget, reach, cooldownFor, legal, takeRelic, takeFork, tileAt, pieceAt, has } from './engine.js';
-import { View, thumbnail, drawShape, playerMark } from './view.js';
-import { load, save, openRelics, dayKey, dailyStreak, unlock, checkFeats, finish } from './store.js';
+import { act, newRun, options, abilityTarget, reach, cooldownFor, legal, takeRelic, takeFork, skips, tileAt, pieceAt, has } from './engine.js';
+import { View, threats, thumbnail, drawShape, playerMark } from './view.js';
+import { load, save, openRelics, dayKey, dailyStreak, unlock, checkFeats, reachedFloor, outdated, finish } from './store.js';
 import { setSound, wake, play } from './sound.js';
 import { relicIcon, icon } from './icons.js';
 
@@ -111,7 +111,7 @@ function showHome() {
 
 /* Starting and resuming */
 
-function begin(which) {
+function begin(which, player = data.player) {
   if (which === 'daily') {
     const old = data.games.daily;
     if (old && old.run.seed !== dailySeed()) {
@@ -125,7 +125,7 @@ function begin(which) {
     const run = newRun({
       mode: which,
       seed: daily ? dailySeed() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-      player: daily ? dailyPlayer() : data.player,
+      player: daily ? dailyPlayer() : data.unlocked.includes(player) ? player : 'cue',
       stake: which === 'run' ? data.stake : 0,
       pool: daily ? undefined : openRelics(data),
     });
@@ -143,12 +143,14 @@ function begin(which) {
 // Show whatever the saved run is waiting on.
 function arrive(animate) {
   clearPick();
+  disarm();
   view.player = game.run.player;
   view.shell = has(game.run, 'shell') && game.run.board.shell;
   if (animate && game.run.phase === 'play') view.enter(game.run.board);
   else view.sync(game.run.board);
   meet();
   hud();
+  view.request();
   follow();
 }
 
@@ -223,7 +225,8 @@ function strip() {
     else html = 'Swipe into a piece to push it. A longer run-up pushes further.';
   } else {
     const left = b.par - b.turn;
-    if (left > 0) html = `Floor cracks in ${left}`;
+    if (run.phase === 'play' && skips(run, b.turn + 1)) html = 'Pieces skip this turn';
+    else if (left > 0) html = `Floor cracks in ${left}`;
     else html = '<span class="late">The floor is cracking</span>';
   }
   $('strip').innerHTML = html;
@@ -310,7 +313,8 @@ function commit(a) {
 }
 
 function rewards(before, out) {
-  for (const id of checkFeats(data, before, out)) toast(FEATS[id].name);
+  game.earned = checkFeats(data, before, out);
+  for (const id of game.earned) toast(`Feat: ${FEATS[id].name}`);
   if (!out.ev.some((e) => e.e === 'clear')) return;
   const { floor } = before;
   const gain = (ok, id) => {
@@ -325,6 +329,7 @@ function takeBack() {
   if (!canTakeBack()) return;
   view.finish();
   if (!canTakeBack()) return;
+  data.feats = data.feats.filter((id) => !game.earned?.includes(id));
   game.run = { ...game.prev, takebacks: 0 };
   game.prev = null;
   persist();
@@ -346,21 +351,32 @@ function look(a) {
     paths: [],
     dead: [],
     hurt: new Map(),
-    lost: 0,
-    threats: null,
+    stone: null,
+    change: out.run.hp - run.hp,
+    blocked: false,
+    threats: [],
   };
+  const acted = out.ev.some((e) => e.e === 'their');
+  if (!acted && !out.ev.some((e) => e.e === 'skip')) p.threats = threats(out.run.board);
+  let at = p.hero;
   let theirs = false;
   const seen = new Set();
   const known = new Map(run.board.pieces.map((q) => [q.id, q]));
   for (const e of out.ev) {
     if (e.e === 'their') {
       theirs = true;
-      const snap = new View({ getContext: () => null });
-      snap.setThreats(e.board);
-      p.threats = snap.threats;
+    } else if (e.e === 'fire') {
+      p.threats.push({ id: e.id, k: e.intent.k, cells: e.cells });
+    } else if (e.e === 'heroSlide' || e.e === 'heroFall') {
+      const to = e.e === 'heroFall' ? { x: e.bx, y: e.by } : { x: e.x, y: e.y };
+      if (to.x !== at.x || to.y !== at.y) p.paths.push({ fx: at.x, fy: at.y, ...to, first: true, forced: true });
+      at = to;
+    } else if (e.e === 'block') p.blocked = true;
+    else if (e.e === 'stone') {
+      p.stone = { x: e.x, y: e.y };
     } else if (e.e === 'hero' || e.e === 'trade') {
       p.moved = true;
-      p.hero = { x: e.x, y: e.y };
+      p.hero = at = { x: e.x, y: e.y };
       if (e.e === 'trade') {
         p.paths.push({ fx: e.x, fy: e.y, x: e.hx, y: e.hy });
       }
@@ -374,7 +390,6 @@ function look(a) {
       else if (from) p.paths.push({ id: e.id, fx: from.x, fy: from.y, x: e.x, y: e.y, first: true });
     } else if (e.e === 'hurt') p.hurt.set(e.id, (p.hurt.get(e.id) ?? 0) + e.n);
     else if (e.e === 'die' && known.has(e.id)) p.dead.push(known.get(e.id));
-    else if (e.e === 'heroHurt') p.lost++;
   }
   return p;
 }
@@ -706,8 +721,9 @@ const DO = {
   },
   again: () => {
     const last = mode;
+    const { player } = game.run;
     closeSheet();
-    begin(last);
+    begin(last, player);
   },
   pick: (el) => {
     sheetPick = el.dataset.id;
@@ -745,6 +761,7 @@ function advance(run) {
   const moved = run.floor !== game.run.floor;
   game.run = run;
   game.prev = null;
+  if (moved) for (const id of reachedFloor(data, run)) toast(`Feat: ${FEATS[id].name}`);
   persist();
   closeSheet();
   if (moved) arrive(true);
@@ -776,6 +793,11 @@ document.addEventListener('keydown', (e) => {
     if (list.length) commit({ k: 'move', d, n: e.shiftKey ? list.at(-1).n : list[0].n });
   }
 });
+
+// Start over from the newest save if the game was also played in another tab.
+for (const [target, type] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'storage']]) {
+  target.addEventListener(type, () => { if (!document.hidden && outdated()) location.reload(); });
+}
 
 /* Layout */
 

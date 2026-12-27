@@ -12,6 +12,8 @@ const spring = (t) => 1 - Math.exp(-6 * t) * Math.cos(9 * t);
 const bump = (t) => Math.sin(Math.PI * t);
 const mix = (a, b, t) => a + (b - a) * t;
 
+export const threats = (board) => board.pieces.filter((p) => p.intent).map((p) => ({ id: p.id, k: p.intent.k, cells: threat(board, p) }));
+
 export class View {
   constructor(canvas) {
     this.canvas = canvas;
@@ -79,7 +81,7 @@ export class View {
   }
 
   setThreats(board) {
-    this.threats = board.pieces.filter((p) => p.intent).map((p) => ({ id: p.id, k: p.intent.k, cells: threat(board, p) }));
+    this.threats = threats(board);
   }
 
   enter(board) {
@@ -91,7 +93,7 @@ export class View {
     });
     this.hero.s = 0;
     this.tween(60, 420, (t) => { this.hero.s = t; }, spring);
-    this.run(() => {});
+    this.run(() => this.sync(board));
   }
 
   tween(at, dur, fn, ease = out3) {
@@ -725,14 +727,20 @@ export class View {
   drawReach(g) {
     if (!this.reach || this.preview) return;
     const z = this.cell;
-    g.fillStyle = this.c.cue;
+    g.fillStyle = g.strokeStyle = this.c.cue;
+    g.lineWidth = z * 0.05;
     for (const { x, y, hit } of this.reach) {
       if (hit) continue;
       const [cx, cy] = this.at(x, y);
-      g.globalAlpha = this.aiming ? 0.9 : 0.45;
       g.beginPath();
-      g.arc(cx, cy, z * (this.aiming ? 0.11 : 0.075), 0, TAU);
-      g.fill();
+      if (this.aiming) {
+        g.roundRect(cx - z * 0.46, cy - z * 0.46, z * 0.92, z * 0.92, z * 0.14);
+        g.stroke();
+      } else {
+        g.globalAlpha = 0.45;
+        g.arc(cx, cy, z * 0.075, 0, TAU);
+        g.fill();
+      }
     }
     g.globalAlpha = 1;
   }
@@ -759,6 +767,17 @@ export class View {
   drawOutcome(g, pre) {
     const z = this.cell;
     g.save();
+    if (pre.stone) {
+      const [x, y] = this.at(pre.stone.x, pre.stone.y);
+      g.globalAlpha = 0.75;
+      g.fillStyle = this.c['stone-top'];
+      g.strokeStyle = this.c.cue;
+      g.lineWidth = z * 0.06;
+      this.round(g, x - z * 0.44, y - z * 0.44, z * 0.88, z * 0.88, z * 0.13);
+      g.fill();
+      g.globalAlpha = 1;
+      g.stroke();
+    }
     g.lineCap = 'round';
     g.lineJoin = 'round';
     for (const p of pre.paths) {
@@ -769,7 +788,7 @@ export class View {
       const uy = (y1 - y0) / len;
       const sx = x0 + ux * z * (p.first ? 0.4 : 0);
       const sy = y0 + uy * z * (p.first ? 0.4 : 0);
-      for (const [color, width] of [[this.c.board, 0.15], [this.c.cue, 0.07]]) {
+      for (const [color, width] of [[this.c.board, 0.15], [p.forced ? this.c.red : this.c.cue, 0.07]]) {
         g.strokeStyle = color;
         g.lineWidth = z * width;
         g.beginPath();
@@ -797,15 +816,15 @@ export class View {
         g.stroke();
       }
     }
-    if (pre.lost) {
+    if (pre.change || pre.blocked) {
       const [x, y] = this.at(pre.end.x, pre.end.y);
       const up = pre.end.y > 0 ? -1 : 1;
       this.round(g, x - z * 0.36, y + up * z * 0.72 - z * 0.2, z * 0.72, z * 0.4, z * 0.2);
-      g.fillStyle = this.c.red;
+      g.fillStyle = pre.change < 0 ? this.c.red : this.c.cue;
       g.fill();
       const hx = x + z * 0.13;
       const hy = y + up * z * 0.72;
-      g.fillStyle = '#fff';
+      g.fillStyle = pre.change < 0 ? '#fff' : this.c['cue-ink'];
       g.beginPath();
       g.moveTo(hx, hy + z * 0.12);
       g.bezierCurveTo(hx - z * 0.24, hy - z * 0.03, hx - z * 0.1, hy - z * 0.2, hx, hy - z * 0.07);
@@ -814,7 +833,7 @@ export class View {
       g.font = `700 ${z * 0.27}px -apple-system, system-ui, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(`−${pre.lost}`, x - z * 0.14, hy + z * 0.01);
+      g.fillText(pre.change ? `${pre.change < 0 ? '−' : '+'}${Math.abs(pre.change)}` : '0', x - z * 0.14, hy + z * 0.01);
     }
     g.restore();
   }

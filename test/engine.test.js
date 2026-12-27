@@ -153,3 +153,54 @@ test('clone shares nothing that a turn changes', () => {
   assert.notEqual(run.board.tiles[0], 9);
   assert.equal(run.stats.turns, 0);
 });
+
+const relics = (...list) => ({ relics: list });
+
+test('a keg that sets itself off counts as the pieces hitting their own', () => {
+  const run = setup(['.......', '.......', '.......', '.......', '..p....', '.k.....', '@......', '......p']);
+  piece(run, 2).intent = { k: 'blast' };
+  const out = act(run, { k: 'move', d: RIGHT, n: 3 });
+  assert.equal(out.run.stats.friendly, 1);
+});
+
+test('a ram that breaks itself on a wall is nobody else’s doing', () => {
+  const run = setup(['r......', '.......', '.......', '.......', '.......', '.......', '.......', '@.....p'], relics('glass'));
+  piece(run, 1).intent = { k: 'charge', d: 2 };
+  const out = act(run, { k: 'move', d: RIGHT, n: 3 });
+  assert.equal(piece(out.run, 1), undefined, 'Glass Cue makes the wall deal 2');
+  assert.equal(out.run.stats.friendly, 0);
+});
+
+test('Burrs only answers a hit that hurt', () => {
+  for (const [list, left] of [[['burrs', 'shell'], 1], [['burrs'], 0]]) {
+    const run = setup(['.......', '.......', '.......', '.......', '.......', '.......', 'p......', '@......'], relics(...list));
+    piece(run, 1).intent = { k: 'melee', d: 2 };
+    assert.equal(act(run, { k: 'wait' }).run.board.pieces.length, left);
+  }
+});
+
+test('a diagonal push bounces off bumpers and chains like any other', () => {
+  const run = setup(['.......', '.......', '.......', '...s...', '..s....', '.@.....', '.......', '......p'], { relics: ['master', 'heavy'] });
+  const out = act(run, { k: 'ability' });
+  assert.equal(events(out, 'clack').length, 1);
+  assert.ok(events(out, 'slide').some((e) => e.id === 1), 'the push carries into the second slab');
+});
+
+test('pulling a boss over a pocket deals both hits and readies the ability', () => {
+  const run = setup(['.......', '.......', '@.o..B.', '.......', '.......', '.......', '.......', 'p......'], { player: 'hook', relics: ['master', 'deep'] });
+  const out = act(run, { k: 'ability', d: RIGHT });
+  assert.equal(piece(out.run, 1).hp, 2);
+  assert.equal(out.run.cooldown, 0);
+});
+
+test('the move that clears a floor counts as a turn', () => {
+  const out = act(setup(['.......', '.......', '@..p#..', '.......', '.......', '.......', '.......', '.......']), { k: 'move', d: RIGHT, n: 3 });
+  assert.equal(events(out, 'clear')[0].turns, 1);
+});
+
+test('stakes 2 adds a piece to every kind of floor', () => {
+  for (const floor of [1, 6, 12]) {
+    const n = (stake) => makeBoard(newRun({ mode: 'run', seed: 's', stake }), floor).pieces.length;
+    assert.equal(n(2), n(1) + 1);
+  }
+});

@@ -17,12 +17,12 @@ export const PIECES = {
   keg: { name: 'Keg', hp: 1, weight: 0, points: 15, text: 'Explodes next to you, or whenever it breaks.' },
   slab: { name: 'Slab', hp: 2, weight: 1, points: 20, text: 'Heavy. Pushes move it 1 less. Hits three squares wide.' },
   ram: { name: 'Ram', hp: 2, weight: 0, points: 25, text: 'Charges until it hits something. Walls hurt it.' },
-  warden: { name: 'Warden', hp: 1, weight: 0, points: 20, text: 'Never attacks. Shields another piece every turn.' },
+  warden: { name: 'Warden', hp: 1, weight: 0, points: 20, text: 'Never attacks. Shields a nearby piece every turn.' },
   lob: { name: 'Lob', hp: 1, weight: 0, points: 20, text: 'Drops a shot on your square and the four around it.' },
   twin: { name: 'Twin', hp: 2, weight: 0, points: 25, text: 'Splits into two Pegs unless you pocket it.' },
-  bull: { name: 'The Bull', hp: 5, weight: 1, points: 150, boss: true, text: 'Charges, then stomps. Make it hit walls.' },
+  bull: { name: 'The Bull', hp: 5, weight: 1, points: 150, boss: true, text: 'Charges in a line, stomps up close. Make it hit walls.' },
   mill: { name: 'The Mill', hp: 5, weight: 1, points: 150, boss: true, text: 'Fires four ways, straight then diagonal.' },
-  king: { name: 'The King', hp: 7, weight: 1, points: 300, boss: true, text: 'Calls in pieces, then fires, then slams.' },
+  king: { name: 'The King', hp: 7, weight: 1, points: 300, boss: true, text: 'Calls in pieces, fires in lines, slams up close.' },
 };
 
 export const PLAYERS = {
@@ -43,7 +43,7 @@ export const RELICS = {
   hands: { name: 'Quick Hands', text: 'Your ability is ready 1 turn sooner.' },
   coat: { name: 'Blast Coat', text: 'Explosions can’t hurt you.' },
   opening: { name: 'Opening Break', text: 'Your first hit on every floor deals 2 damage.' },
-  cross: { name: 'Crossfire', text: 'Pieces deal 1 more damage to each other.' },
+  cross: { name: 'Crossfire', text: 'Attacks deal 1 more damage to other pieces.' },
   deep: { name: 'Deep Pockets', text: 'Pocketing a piece readies your ability.' },
   harvest: { name: 'Harvest', text: 'Heal 1 for every 12 pieces destroyed.' },
   last: { name: 'Last Stand', text: 'On your last heart, reach 1 further and push 2 further.' },
@@ -56,10 +56,10 @@ export const RELICS = {
   cradle: { name: 'Cradle', rare: true, text: 'Collisions pass on the full push, not what’s left.' },
   encore: { name: 'Encore', rare: true, text: 'Destroy 2 or more in one move to go again.' },
   stagger: { name: 'Stagger', rare: true, text: 'Damaged pieces lose their attack.' },
-  shrapnel: { name: 'Shrapnel', rare: true, text: 'Destroyed pieces push their neighbors 1 square.' },
+  shrapnel: { name: 'Shrapnel', rare: true, text: 'Pieces that break push their neighbors 1 square.' },
   fifth: { name: 'Fifth Beat', rare: true, text: 'Pieces skip every fifth turn.' },
   glass: { name: 'Glass Cue', rare: true, text: 'Collisions deal 1 more damage. Lose 1 heart for good.' },
-  powder: { name: 'Powder', rare: true, text: 'Every third piece destroyed explodes.' },
+  powder: { name: 'Powder', rare: true, text: 'Every third piece destroyed explodes, unless it’s pocketed.' },
   second: { name: 'Second Wind', rare: true, text: 'Survive once with 2 hearts, then it’s spent.' },
   master: { name: 'Masterwork', rare: true, text: '' },
 };

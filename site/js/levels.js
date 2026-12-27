@@ -49,7 +49,7 @@ export function makePiece(id, type, x, y, extraHp = 0) {
 }
 
 function castFor(run, floor, rough, late, r) {
-  if (floor === 1) return ['peg', 'peg', 'peg'];
+  if (floor === 1) return new Array(run.stake >= 2 ? 4 : 3).fill('peg');
   const harder = run.stake >= 6 ? 1 : 0;
   const first = floor <= 9 ? INTRO[floor] : null;
   const allowed = Object.keys(COST).filter((t) => SINCE[t] <= floor + harder);
@@ -73,6 +73,7 @@ function castFor(run, floor, rough, late, r) {
 
 function bossCast(run, floor, boss) {
   const adds = boss === 'king' ? ['slab', 'bow', 'keg'] : ['peg', 'peg', 'bow'];
+  if (run.stake >= 2) adds.push('peg');
   if (floor > 12) adds.push('slab', 'bow');
   return [boss, ...adds];
 }

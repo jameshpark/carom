@@ -3,7 +3,7 @@ import { rng } from './rng.js';
 import { makeBoard, makePiece } from './levels.js';
 
 const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-const opposite = (d) => (d + 2) % 4;
+const opposite = (d) => (d < 4 ? (d + 2) % 4 : ((d - 2) % 4) + 4);
 
 export function clone(run) {
   const b = run.board;
@@ -106,8 +106,16 @@ function hurtHero(c, source) {
       run.hp = Math.min(2, run.maxHp);
       c.ev.push({ e: 'second', hp: run.hp });
     }
+    if (source && has(run, 'burrs')) hurtPiece(c, source, 1, 'you');
   }
-  if (source && has(run, 'burrs')) hurtPiece(c, source, 1, 'you');
+}
+
+function pocketed(c) {
+  c.pocketed = true;
+  if (has(c.run, 'deep') && c.run.cooldown > 0) {
+    c.run.cooldown = 0;
+    c.ev.push({ e: 'ready' });
+  }
 }
 
 function dropPiece(c, p, x, y) {
@@ -115,6 +123,7 @@ function dropPiece(c, p, x, y) {
   p.x = x;
   p.y = y;
   c.ev.push({ e: 'fall', id: p.id, x, y });
+  pocketed(c);
   if (!PIECES[p.type].boss) {
     p.dead = true;
     c.fallen.push({ p, by: 'pocket' });
@@ -179,6 +188,7 @@ function shove(c, p, dir, force, by, depth = 0) {
         c.ev.push({ e: 'fall', id: p.id, x: nx, y: ny });
         const entry = c.fallen.find((f) => f.p === p);
         if (entry) entry.by = 'pocket';
+        pocketed(c);
         p.x = nx;
         p.y = ny;
       } else dropPiece(c, p, nx, ny);
@@ -224,26 +234,22 @@ function settle(c) {
     b.pieces = b.pieces.filter((q) => q !== p);
     c.destroyed++;
     run.destroyed++;
-    const pocketed = by === 'pocket';
-    const base = PIECES[p.type].points * (pocketed ? 1.5 : 1);
+    const sunk = by === 'pocket';
+    const base = PIECES[p.type].points * (sunk ? 1.5 : 1);
     const gain = Math.round(base * c.destroyed * (1 + run.stake * 0.1));
     run.score += gain;
-    c.ev.push({ e: 'die', id: p.id, type: p.type, x: p.x, y: p.y, pocketed, gain, chain: c.destroyed });
-    if (pocketed) {
+    c.ev.push({ e: 'die', id: p.id, type: p.type, x: p.x, y: p.y, pocketed: sunk, gain, chain: c.destroyed, hp: run.hp });
+    if (sunk) {
       run.stats.pocketed++;
       b.pocketed++;
-      if (has(run, 'deep') && run.cooldown > 0) {
-        run.cooldown = 0;
-        c.ev.push({ e: 'ready' });
-      }
     }
     if (by === 'them') run.stats.friendly++;
     if (PIECES[p.type].boss) run.stats.bosses++;
     if (has(run, 'harvest') && run.destroyed % 12 === 0) heal(c, 1);
-    if (p.type === 'keg' && !pocketed) blast(c, p.x, p.y, 1, p, by);
-    else if (has(run, 'powder') && run.destroyed % 3 === 0 && !pocketed) blast(c, p.x, p.y, 1, p, by);
-    if (p.type === 'twin' && !pocketed) split(c, p);
-    if (has(run, 'shrapnel') && !pocketed) {
+    if (p.type === 'keg' && !sunk) blast(c, p.x, p.y, 1, p, by === 'self' ? 'them' : by);
+    else if (has(run, 'powder') && run.destroyed % 3 === 0 && !sunk) blast(c, p.x, p.y, 1, p, by);
+    if (p.type === 'twin' && !sunk) split(c, p);
+    if (has(run, 'shrapnel') && !sunk) {
       for (let d = 0; d < 4; d++) {
         const near = pieceAt(b, p.x + DX[d], p.y + DY[d]);
         if (near) shove(c, near, d, 1, by);
@@ -408,7 +414,7 @@ function useAbility(c, a) {
       if (p) around.push([p, d]);
     }
     for (const [p, d] of around) {
-      if (p.x === hx + DX[d] && p.y === hy + DY[d] && !p.dead) shoveAny(c, p, d, master ? 3 : 2);
+      if (p.x === hx + DX[d] && p.y === hy + DY[d] && !p.dead) shove(c, p, d, master ? 3 : 2, 'you');
     }
   } else if (run.player === 'mason') {
     const { x, y } = abilityTarget(run, a.d);
@@ -447,46 +453,10 @@ function useAbility(c, a) {
       }
       if (!fell) {
         c.ev.push({ e: 'slide', id, fx, fy, x: p.x, y: p.y });
-        if (master) hurtPiece(c, p, 1, 'you');
       }
+      if (master) hurtPiece(c, p, 1, 'you');
     }
   }
-}
-
-// A diagonal push is one square of travel that lands or collides, never a chain.
-function shoveAny(c, p, d, force) {
-  if (d < 4) {
-    shove(c, p, d, force, 'you');
-    return;
-  }
-  const b = c.run.board;
-  let left = force - PIECES[p.type].weight;
-  const fx = p.x;
-  const fy = p.y;
-  const flush = () => {
-    if (p.x !== fx || p.y !== fy) c.ev.push({ e: 'slide', id: p.id, fx, fy, x: p.x, y: p.y });
-  };
-  while (left-- > 0) {
-    const nx = p.x + DX[d];
-    const ny = p.y + DY[d];
-    const tile = tileAt(b, nx, ny);
-    if (tile === POCKET) {
-      flush();
-      dropPiece(c, p, nx, ny);
-      return;
-    }
-    const other = pieceAt(b, nx, ny);
-    if (tile !== FLOOR || other) {
-      flush();
-      c.ev.push({ e: 'bump', id: p.id, d });
-      hurtPiece(c, p, 1 + count(c.run, 'glass') + (tile === STONE ? count(c.run, 'nails') : 0), 'you');
-      if (other) hurtPiece(c, other, 1 + count(c.run, 'glass'), 'you');
-      return;
-    }
-    p.x = nx;
-    p.y = ny;
-  }
-  flush();
 }
 
 /* The pieces' turn. */
@@ -582,7 +552,7 @@ function charge(c, p, d) {
     if (tile !== FLOOR) {
       flush();
       c.ev.push({ e: 'bump', id: p.id, d });
-      hurtPiece(c, p, 1 + count(run, 'nails'), 'them');
+      hurtPiece(c, p, 1 + count(run, 'nails') + count(run, 'glass'), 'self');
       return;
     }
     if (heroAt(b, nx, ny)) {
@@ -595,7 +565,7 @@ function charge(c, p, d) {
     if (q) {
       flush();
       c.ev.push({ e: 'clack', id: p.id, other: q.id, d });
-      hurtPiece(c, q, 1 + (has(run, 'cross') ? 1 : 0), 'them');
+      hurtPiece(c, q, 1 + count(run, 'glass') + (has(run, 'cross') ? 1 : 0), 'them');
       shove(c, q, d, 2, 'them');
       return;
     }
@@ -815,6 +785,9 @@ function runCracksAndPlans(c) {
   for (const p of b.pieces) if (!p.acted && !p.intent) plan(c, p, dist, r);
 }
 
+// Turns when the pieces do nothing.
+export const skips = (run, turn) => (has(run, 'head') && turn <= 2) || (has(run, 'fifth') && turn % 5 === 0);
+
 /* One full turn. Returns the next run and what happened, in order. */
 
 export function act(before, a, { snapshot = false } = {}) {
@@ -840,10 +813,12 @@ export function act(before, a, { snapshot = false } = {}) {
   const ends = !encore && !freeAbility;
   if (encore) c.ev.push({ e: 'encore' });
 
-  if (run.hp > 0 && b.pieces.length && ends) {
+  if (run.hp > 0 && ends) {
     b.turn++;
     run.stats.turns++;
-    const skipped = (has(run, 'head') && b.turn <= 2) || (has(run, 'fifth') && b.turn % 5 === 0);
+  }
+  if (run.hp > 0 && b.pieces.length && ends) {
+    const skipped = skips(run, b.turn);
     if (skipped) c.ev.push({ e: 'skip' });
     else {
       c.ev.push({ e: 'their', board: snapshot ? clone(run).board : null });
@@ -858,7 +833,7 @@ export function act(before, a, { snapshot = false } = {}) {
     }
     if (run.cooldown > 0) run.cooldown--;
   }
-  if (a.k === 'ability' && !(has(run, 'deep') && c.ev.some((x) => x.e === 'die' && x.pocketed))) run.cooldown = cooldownFor(run);
+  if (a.k === 'ability' && !(has(run, 'deep') && c.pocketed)) run.cooldown = cooldownFor(run);
 
   run.stats.best = Math.max(run.stats.best, c.destroyed);
   if (run.hp <= 0) {

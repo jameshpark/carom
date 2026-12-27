@@ -1,4 +1,4 @@
-import { RELICS, FEATS } from './data.js';
+import { RELICS, FEATS, PIECES } from './data.js';
 
 const KEY = 'carom';
 
@@ -19,9 +19,12 @@ const FRESH = {
   games: {},
 };
 
+let written = null;
+
 export function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
+    written = localStorage.getItem(KEY);
+    const saved = JSON.parse(written);
     if (saved?.v !== 1) return structuredClone(FRESH);
     const out = { ...structuredClone(FRESH), ...saved };
     for (const k of ['settings', 'best', 'totals']) out[k] = { ...FRESH[k], ...saved[k] };
@@ -34,9 +37,20 @@ export function load() {
 
 export function save(data) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    written = JSON.stringify(data);
+    localStorage.setItem(KEY, written);
   } catch {
     // Private browsing can refuse storage. The game still plays.
+  }
+}
+
+// True when another tab has saved since this one last did.
+export function outdated() {
+  try {
+    const now = localStorage.getItem(KEY);
+    return now !== null && now !== written;
+  } catch {
+    return false;
   }
 }
 
@@ -67,6 +81,12 @@ export function unlock(data, id) {
   return true;
 }
 
+export function reachedFloor(data, run) {
+  if (run.mode !== 'endless' || run.floor < 18 || data.feats.includes('deep')) return [];
+  data.feats.push('deep');
+  return ['deep'];
+}
+
 // Feats earned by the turn that just happened.
 export function checkFeats(data, before, out) {
   const { run, destroyed, ev } = out;
@@ -85,9 +105,8 @@ export function checkFeats(data, before, out) {
   give('clean', run.cleanRow >= 3);
   give('fast', clear && run.board.floor >= 3 && clear.turns <= 4);
   give('boss', boss && run.board.floor === 6);
-  give('edge', boss && run.hp === 1);
+  give('edge', ev.some((e) => e.e === 'die' && PIECES[e.type].boss && e.hp === 1));
   give('win', run.phase === 'won');
-  give('deep', run.mode === 'endless' && run.floor >= 18);
   give('stakes', run.phase === 'won' && run.stake === 6);
   return won;
 }
@@ -97,7 +116,7 @@ export function finish(data, run) {
   const t = data.totals;
   const won = run.phase === 'won';
   const news = { best: false, players: [], feats: [], stake: 0, counted: true };
-  t.runs++;
+  if (run.mode !== 'endless') t.runs++;
   t.destroyed += run.destroyed;
   t.pocketed += run.stats.pocketed;
   t.friendly += run.stats.friendly;
@@ -115,7 +134,7 @@ export function finish(data, run) {
     if (news.best) data.best[run.mode] = run.score;
     if (run.mode === 'endless') data.best.endlessFloor = Math.max(data.best.endlessFloor, run.floor);
   }
-  if (run.mode === 'run') {
+  if (run.mode !== 'endless' && news.counted) {
     t.streak = won ? t.streak + 1 : 0;
     t.bestStreak = Math.max(t.bestStreak, t.streak);
   }
