@@ -35,6 +35,7 @@
 </main>
 <div id="toast" role="status"></div>
 <div id="sheet" hidden><div class="panel" role="dialog" aria-modal="true"></div></div>
-<script type="module" src="js/main.js"></script>
+<div id="failed" hidden><p>Carom didn’t finish loading.</p><button class="main" onclick="location.reload()">Try again</button></div>
+<script type="module" src="js/main.js" onerror="document.getElementById('failed').hidden = false"></script>
 </body>
 </html>

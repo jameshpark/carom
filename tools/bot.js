@@ -57,3 +57,5 @@ export function play(run, level, onTurn) {
   }
   return { run, turns };
 }
+
+export const best = (run, level) => search(run, LEVELS[level].depth, LEVELS[level].width).a;

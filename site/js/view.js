@@ -66,7 +66,8 @@ export class View {
     this.board = board;
     this.tiles = board.tiles.slice();
     this.cracks = board.cracks.slice();
-    Object.assign(this.hero, { x: board.hero.x, y: board.hero.y, dx: 0, dy: 0, s: 1, a: 1 });
+    Object.assign(this.hero, { x: board.hero.x, y: board.hero.y, dx: 0, dy: 0, s: 1, a: 1, flash: 0 });
+    this.shake = 0;
     this.pieces = new Map(board.pieces.map((p) => [p.id, this.sprite(p)]));
     this.setThreats(board);
     this.threatFade = 1;
