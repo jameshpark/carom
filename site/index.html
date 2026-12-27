@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Carom</title>
+<meta name="description" content="A pocket-sized tactics game about knocking things into other things.">
+<meta name="theme-color" content="#f4efe5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Carom">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home" class="screen" hidden></main>
+<main id="game" class="screen" hidden>
+  <header class="hud">
+    <div class="floor" id="floor"></div>
+    <div class="hearts" id="hearts"></div>
+    <div class="right"><span class="score" id="score"></span><button class="icon" data-do="menu" aria-label="Menu" id="menu"></button></div>
+  </header>
+  <div class="stage" id="stage"><canvas id="board" aria-label="Board"></canvas></div>
+  <div class="strip" id="strip" aria-live="polite"></div>
+  <button class="relics" id="relics" data-do="relics" aria-label="Your relics"></button>
+  <footer class="controls">
+    <button class="side" id="takeback" data-do="takeback"></button>
+    <button class="ability" id="ability" data-do="ability"></button>
+    <button class="side" id="wait" data-do="wait"></button>
+  </footer>
+</main>
+<div id="toast" role="status"></div>
+<div id="sheet" hidden><div class="panel" role="dialog" aria-modal="true"></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
